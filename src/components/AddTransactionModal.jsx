@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { X, Loader2 } from "lucide-react";
+import { X, Loader2, Plus } from "lucide-react";
 import { TextField } from "./Input.jsx";
 import Button from "./Button.jsx";
 import { supabase } from "../createClient";
@@ -257,6 +257,12 @@ export default function AddTransactionModal({ onClose, onSaved, lockedStudent, e
   });
   const [amountTouched, setAmountTouched] = useState(false);
 
+  // NEW: optional label, prefilled when editing an existing transaction
+  const [label, setLabel] = useState(() => editTransaction?.label || "");
+  // the label field stays collapsed behind a "+ Label" button until clicked
+  // (starts open when editing a transaction that already has a label)
+  const [showLabel, setShowLabel] = useState(() => Boolean(editTransaction?.label));
+
   const [student, setStudent] = useState(lockedStudent || null);
   const [lookupLoading, setLookupLoading] = useState(false);
   const [lookupError, setLookupError] = useState("");
@@ -338,6 +344,8 @@ export default function AddTransactionModal({ onClose, onSaved, lockedStudent, e
 
     setSaving(true);
 
+    const cleanLabel = label.trim();
+
     const payload = {
       roll_number: student.roll_number,
       receipt_no: receiptNo,
@@ -345,6 +353,9 @@ export default function AddTransactionModal({ onClose, onSaved, lockedStudent, e
       payee: isEdit ? editTransaction.payee || "" : student.father_name || "",
       amount_paid: amountPaid,
       paid_on: paidOn,
+      // NEW: always sent. On insert a blank becomes null; on update a blank
+      // clears the existing label (the SQL function treats "" as null)
+      label: cleanLabel,
     };
 
     const { error } = await supabase.rpc(
@@ -407,6 +418,7 @@ export default function AddTransactionModal({ onClose, onSaved, lockedStudent, e
       paid_on: paidOn.split("-").reverse().join("/"),
       course: receiptStudent.course,
       batch_time: receiptStudent.batch_time,
+      label: cleanLabel, // NEW (shown in the success summary only)
     });
 
     onSaved();
@@ -434,7 +446,7 @@ export default function AddTransactionModal({ onClose, onSaved, lockedStudent, e
                   ? "Transaction has been updated successfully."
                   : "Transaction has been recorded successfully."
                 : isEdit
-                ? "Update the amount or date of this payment."
+                ? "Update the amount, date or label of this payment."
                 : "Record a fee payment against a student."}
             </p>
           </div>
@@ -471,6 +483,12 @@ export default function AddTransactionModal({ onClose, onSaved, lockedStudent, e
                 <span className="text-muted">Paid On</span>
                 <span className="text-text">{savedReceipt.paid_on}</span>
               </div>
+              {savedReceipt.label && (
+                <div className="flex justify-between text-sm">
+                  <span className="text-muted">Label</span>
+                  <span className="text-text">{savedReceipt.label}</span>
+                </div>
+              )}
             </div>
 
             <p className="text-center text-sm text-muted">
@@ -554,6 +572,38 @@ export default function AddTransactionModal({ onClose, onSaved, lockedStudent, e
             }}
             disabled={!student}
           />
+
+          {/* optional label: dotted "+ Label" button that expands into a field */}
+          {showLabel ? (
+            <div className="space-y-2">
+              <TextField
+                label="Label"
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+                placeholder="e.g. Admission fee, Exam fee"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  setLabel("");
+                  setShowLabel(false);
+                }}
+                className="text-xs text-muted transition-colors hover:text-primary"
+              >
+                Remove label
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setShowLabel(true)}
+              className="flex w-full items-center justify-center gap-1.5 rounded-lg px-4 py-3 text-sm font-medium transition-colors hover:bg-backgroundAlt"
+              style={{ border: "2px dotted #7c3aed", color: "#7c3aed" }}
+            >
+              <Plus className="h-4 w-4" />
+              Label
+            </button>
+          )}
 
           <TextField
             label="Paid On"

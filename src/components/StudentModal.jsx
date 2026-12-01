@@ -974,7 +974,15 @@ export default function StudentModal({ student, onClose, onSaved }) {
                       className="group flex items-center justify-between gap-4 py-4"
                     >
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-medium text-text">{t.receipt_no}</p>
+                        {/* receipt no + label badge (NEW) */}
+                        <div className="flex min-w-0 items-center gap-2">
+                          <p className="truncate text-sm font-medium text-text">{t.receipt_no}</p>
+                          {t.label && (
+                            <span className="max-w-[8rem] shrink-0 truncate rounded-full bg-primaryLight px-2 py-0.5 text-xs font-medium text-primary">
+                              {t.label}
+                            </span>
+                          )}
+                        </div>
                         <p className="text-xs text-muted">
                           {t.paid_on
                             ? new Date(t.paid_on).toLocaleDateString("en-IN", {

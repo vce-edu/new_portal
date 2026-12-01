@@ -13,6 +13,7 @@ const EDITABLE = [
   { key: "payee", label: "Payee" },
   { key: "amount_paid", label: "Amount Paid", type: "number" },
   { key: "paid_on", label: "Paid On", type: "date" },
+  { key: "label", label: "Label" }, // NEW
 ];
 
 // read-only context shown in both view and edit mode
@@ -42,6 +43,8 @@ export default function TransactionModal({ mode, transaction, onClose, onSaved }
     setSaving(true);
     setError("");
 
+    // label is always sent: an empty string clears it on the server,
+    // which is what we want when the user empties the field
     const { error } = await supabase.rpc("manage_transaction", {
       action: "update",
       transaction_id: transaction.transaction_id,

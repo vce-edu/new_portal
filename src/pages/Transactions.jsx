@@ -11,6 +11,19 @@ import { toTitleCase } from "../utils/formatting";
 
 const columns = [
   { key: "receipt_no", label: "Receipt No" },
+  // NEW: label shown as a small pill, "—" when empty
+  {
+    key: "label",
+    label: "Label",
+    render: (row) =>
+      row.label ? (
+        <span className="rounded-full bg-primaryLight px-2 py-0.5 text-xs font-medium text-primary">
+          {row.label}
+        </span>
+      ) : (
+        "—"
+      ),
+  },
   { key: "student_name", label: "Student Name" },
   { key: "roll_number", label: "Roll Number" },
   { key: "payee", label: "Payee" },
@@ -157,7 +170,7 @@ export default function Transactions() {
                   type="text"
                   value={searchInput}
                   onChange={(e) => setSearchInput(e.target.value)}
-                  placeholder="Search receipt no, payee, or roll no"
+                  placeholder="Search receipt, payee, roll no, or label"
                   className="w-full rounded-full border border-border bg-background py-2 pl-9 pr-4 text-sm text-text placeholder:text-muted/60 focus:outline-none focus:border-primary transition-colors"
                 />
               </div>

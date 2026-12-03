@@ -22,18 +22,8 @@ export const SEAL_IMAGE_BASE64 = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAA
 
 
 export function generateCertificateNo() {
-  const d = new Date();
-  const stamp = [
-    d.getFullYear(),
-    String(d.getMonth() + 1).padStart(2, "0"),
-    String(d.getDate()).padStart(2, "0"),
-  ].join("");
-  const time = [
-    String(d.getHours()).padStart(2, "0"),
-    String(d.getMinutes()).padStart(2, "0"),
-    String(d.getSeconds()).padStart(2, "0"),
-  ].join("");
-  return `${stamp}${time}`;
+  const n = crypto.getRandomValues(new BigUint64Array(1))[0] % 1_000_000_000_000n;
+  return n.toString().padStart(12, "0");
 }
 
 // ─── Subject row factory ────────────────────────────────────────────────────

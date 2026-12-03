@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { Search } from "lucide-react";
+import { Search, Tag } from "lucide-react";
 import Dock from "../components/Dock";
 import Table from "../components/Table";
 import StudentModal from "../components/StudentModal";
@@ -199,6 +199,9 @@ export default function Students() {
   const columns = view === "live" ? buildColumns(canSortFees) : buildBreakColumns();
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
+  // NEW: filter students by the label on their payments (same roles that can see fees)
+  const [labelInput, setLabelInput] = useState("");
+  const [labelFilter, setLabelFilter] = useState("");
   const [sortKey, setSortKey] = useState("admission_date");
   const [sortDir, setSortDir] = useState("desc");
   // A filter can arrive from another page (e.g. the dashboard cards) via router state
@@ -209,6 +212,11 @@ export default function Students() {
     return () => clearTimeout(timer);
   }, [searchInput]);
 
+  useEffect(() => {
+    const timer = setTimeout(() => setLabelFilter(labelInput.trim()), 350);
+    return () => clearTimeout(timer);
+  }, [labelInput]);
+
   async function loadLiveStudents() {
     const { data, error } = await supabase.rpc("get_students", {
       p_branch: selectedBranch,
@@ -217,7 +225,6 @@ export default function Students() {
       p_search: search || null,
       p_sort_by: sortKey,
       p_sort_dir: sortDir,
-      p_status: "live",
       p_filter_fees_status: filter?.type === "fees_status" ? filter.value : null,
       p_filter_course: filter?.type === "course" ? filter.value : null,
       p_filter_admission:
@@ -232,6 +239,7 @@ export default function Students() {
             ? { mode: "exact", value: combineBatchTime(filter.from, filter.to) }
             : { mode: "range", from: filter.from, to: filter.to }
           : null,
+      p_filter_label: canSortFees && labelFilter ? labelFilter : null,
     });
     return { data, error };
   }
@@ -269,11 +277,11 @@ export default function Students() {
   useEffect(() => {
     loadStudents();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedBranch, page, search, sortKey, sortDir, filter, view]);
+  }, [selectedBranch, page, search, labelFilter, sortKey, sortDir, filter, view]);
 
   useEffect(() => {
     setPage(1);
-  }, [selectedBranch, search, sortKey, sortDir, filter, view]);
+  }, [selectedBranch, search, labelFilter, sortKey, sortDir, filter, view]);
 
   function handleSortChange(key) {
     if (key === sortKey) {
@@ -298,7 +306,6 @@ export default function Students() {
       p_search: row.roll_number,
       p_sort_by: "admission_date",
       p_sort_dir: "desc",
-      p_status: view, // 'break' | 'discontinued' — see note about get_students
       p_filter_fees_status: null,
       p_filter_course: null,
       p_filter_admission: null,
@@ -427,6 +434,20 @@ export default function Students() {
                   className="w-full rounded-full border border-border bg-background py-2 pl-9 pr-4 text-sm text-text placeholder:text-muted/60 focus:outline-none focus:border-primary transition-colors"
                 />
               </div>
+              {/* NEW: label filter (live view, roles that can see fees only) */}
+              {view === "live" && canSortFees && (
+                <div className="relative w-full sm:w-44">
+                  <Tag className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+                  <input
+                    type="text"
+                    value={labelInput}
+                    onChange={(e) => setLabelInput(e.target.value)}
+                    placeholder="Filter by label"
+                    aria-label="Filter students by payment label"
+                    className="w-full rounded-full border border-border bg-background py-2 pl-9 pr-4 text-sm text-text placeholder:text-muted/60 focus:outline-none focus:border-primary transition-colors"
+                  />
+                </div>
+              )}
               {view === "live" && <SortByFilter value={filter} onChange={setFilter} canSeeFees={canSortFees} />}
               {view === "live" && <Button onClick={() => setShowAdd(true)}>Add Student</Button>}
             </div>
@@ -444,7 +465,13 @@ export default function Students() {
             <Table
               columns={columns}
               data={students}
-              emptyMessage={search ? `No students match "${search}".` : "No students enrolled yet."}
+              emptyMessage={
+                search
+                  ? `No students match "${search}".`
+                  : labelFilter
+                  ? `No students have a payment labelled "${labelFilter}".`
+                  : "No students enrolled yet."
+              }
               onView={(row) => setViewing(row)}
               onPay={(row) => setPayStudent(row)}
               onMoveToBreak={canMove ? (row) => setBreakStudent(row) : undefined}

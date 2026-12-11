@@ -31,8 +31,11 @@ import {
   downloadStudentPhoto,
 } from "../utils/studentPhoto";
 
+// abc_id, pan_holder and pan_number are returned by get_students() and shown
+// only here (not in the students table).
 const FIELDS = [
   { key: "roll_number", label: "Roll Number" },
+  { key: "abc_id", label: "ABC ID" },
   { key: "student_name", label: "Student Name" },
   { key: "father_name", label: "Father's Name" },
   { key: "mother_name", label: "Mother's Name" },
@@ -44,6 +47,8 @@ const FIELDS = [
   { key: "phone_number", label: "Phone Number" },
   { key: "address", label: "Address" },
   { key: "admission_date", label: "Admission Date", type: "date" },
+  { key: "pan_holder", label: "PAN Holder" },
+  { key: "pan_number", label: "PAN Number" },
 ];
 
 const REQUIRED_KEYS = new Set(["roll_number", "student_name"]);
@@ -529,6 +534,8 @@ export default function StudentModal({ student, onClose, onSaved }) {
     } else {
       let value = draft.value;
       if (field.key === "roll_number") value = formatRollNumber(value, data.branch);
+      if (field.key === "pan_number") value = String(value ?? "").trim().toUpperCase();
+      if (field.key === "abc_id") value = String(value ?? "").trim();
       if (REQUIRED_KEYS.has(field.key) && !String(value).trim()) {
         setRowError(`${field.label} can't be empty.`);
         return;
@@ -974,7 +981,7 @@ export default function StudentModal({ student, onClose, onSaved }) {
                       className="group flex items-center justify-between gap-4 py-4"
                     >
                       <div className="min-w-0">
-                        {/* receipt no + label badge (NEW) */}
+                        {/* receipt no + label badge */}
                         <div className="flex min-w-0 items-center gap-2">
                           <p className="truncate text-sm font-medium text-text">{t.receipt_no}</p>
                           {t.label && (

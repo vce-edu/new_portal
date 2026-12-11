@@ -199,7 +199,7 @@ export default function Students() {
   const columns = view === "live" ? buildColumns(canSortFees) : buildBreakColumns();
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
-  // NEW: filter students by the label on their payments (same roles that can see fees)
+  // filter students by the label on their payments (same roles that can see fees)
   const [labelInput, setLabelInput] = useState("");
   const [labelFilter, setLabelFilter] = useState("");
   const [sortKey, setSortKey] = useState("admission_date");
@@ -240,6 +240,7 @@ export default function Students() {
             : { mode: "range", from: filter.from, to: filter.to }
           : null,
       p_filter_label: canSortFees && labelFilter ? labelFilter : null,
+      p_include_inactive: false,
     });
     return { data, error };
   }
@@ -310,6 +311,8 @@ export default function Students() {
       p_filter_course: null,
       p_filter_admission: null,
       p_filter_batch: null,
+      p_filter_label: null,
+      p_include_inactive: true, // break / discontinued students are hidden by default
     });
 
     setOpening(false);
@@ -434,7 +437,7 @@ export default function Students() {
                   className="w-full rounded-full border border-border bg-background py-2 pl-9 pr-4 text-sm text-text placeholder:text-muted/60 focus:outline-none focus:border-primary transition-colors"
                 />
               </div>
-              {/* NEW: label filter (live view, roles that can see fees only) */}
+              {/* label filter (live view, roles that can see fees only) */}
               {view === "live" && canSortFees && (
                 <div className="relative w-full sm:w-44">
                   <Tag className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />

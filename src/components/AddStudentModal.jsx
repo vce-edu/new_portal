@@ -23,10 +23,17 @@ const FIELDS = [
   { key: "phone_number", label: "Phone Number" },
   { key: "address", label: "Address" },
   { key: "admission_date", label: "Admission Date", type: "date" },
+  { key: "abc_id", label: "ABC ID (Optional)" },
+  { key: "pan_holder", label: "PAN Card Of (Optional)" },
+  { key: "pan_number", label: "PAN Number (Optional)" },
 ];
 
 // Text fields that are forced to upper case as the user types
-const UPPER_KEYS = new Set(["student_name", "father_name", "mother_name", "course", "address"]);
+const UPPER_KEYS = new Set(["student_name", "father_name", "mother_name", "course", "address", "pan_number"]);
+
+// Checked only when the field is filled in
+const ABC_ID_PATTERN = /^\d{12}$/;
+const PAN_PATTERN = /^[A-Z]{5}\d{4}[A-Z]$/;
 
 // "6" / "6 months" / "6m" -> "6 Months"; anything else is left as typed
 function formatDuration(value) {
@@ -101,6 +108,15 @@ export default function AddStudentModal({ onClose, onSaved }) {
         el.setSelectionRange(pos, pos);
       } catch {}
     });
+  }
+
+  // Clearing the PAN holder also clears the number, so nothing hidden is saved
+  function handlePanHolderChange(index, value) {
+    setRows((prev) =>
+      prev.map((row, i) =>
+        i === index ? { ...row, pan_holder: value, pan_number: value ? row.pan_number : "" } : row
+      )
+    );
   }
 
   function handleRollNumberBlur(index) {
@@ -180,10 +196,24 @@ export default function AddStudentModal({ onClose, onSaved }) {
       return;
     }
 
+    if (rows.some((r) => r.abc_id && !ABC_ID_PATTERN.test(r.abc_id))) {
+      setError("ABC ID must be 12 digits, or left blank.");
+      return;
+    }
+
+    if (rows.some((r) => r.pan_number.trim() && !PAN_PATTERN.test(r.pan_number.trim()))) {
+      setError("PAN Number must look like ABCDE1234F, or be left blank.");
+      return;
+    }
+
     const payloads = rows.map((row) => {
       const { photo_file, photo_preview, batch_time_from, batch_time_to, ...rest } = row;
+      const panNumber = rest.pan_number.trim();
       return {
         ...rest,
+        abc_id: rest.abc_id || null,
+        pan_holder: panNumber ? rest.pan_holder : null,
+        pan_number: panNumber || null,
         photo_url: "", // photos live in the bucket, looked up by roll number
         duration: formatDuration(rest.duration), // covers Enter-to-submit without leaving the field
         batch_time: combineBatchTime(formatBatchTime(batch_time_from), formatBatchTime(batch_time_to)),
@@ -367,13 +397,48 @@ export default function AddStudentModal({ onClose, onSaved }) {
                     );
                   }
 
+                  if (f.key === "abc_id") {
+                    return (
+                      <TextField
+                        key={f.key}
+                        label={f.label}
+                        value={row.abc_id}
+                        onChange={(e) =>
+                          updateRow(index, "abc_id", e.target.value.replace(/\D/g, "").slice(0, 12))
+                        }
+                        placeholder="12 digit ABC ID"
+                      />
+                    );
+                  }
+
+                  if (f.key === "pan_holder") {
+                    return (
+                      <Select
+                        key={f.key}
+                        label={f.label}
+                        value={row.pan_holder}
+                        onChange={(e) => handlePanHolderChange(index, e.target.value)}
+                      >
+                        <option value="">Not provided</option>
+                        <option value="Student">Student</option>
+                        <option value="Father">Father</option>
+                        <option value="Mother">Mother</option>
+                      </Select>
+                    );
+                  }
+
+                  // The number box appears only after a PAN holder is chosen
+                  if (f.key === "pan_number" && !row.pan_holder) return null;
+
                   return (
                     <TextField
                       key={f.key}
                       label={f.label}
                       type={f.type || "text"}
                       value={row[f.key]}
-                      placeholder={f.key === "duration" ? "e.g. 6" : undefined}
+                      placeholder={
+                        f.key === "duration" ? "e.g. 6" : f.key === "pan_number" ? "e.g. ABCDE1234F" : undefined
+                      }
                       onChange={(e) =>
                         UPPER_KEYS.has(f.key)
                           ? handleUpperChange(index, f.key, e)

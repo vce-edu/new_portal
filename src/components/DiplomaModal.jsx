@@ -439,7 +439,7 @@ function SubjectsTable({ subjects, onChange, onAdd, onRemove }) {
               <input
                 className={cellInput}
                 type="number"
-                value={s.maxMarks}
+                value={s.maxMarks || 100}
                 onChange={(e) => update(s.id, "maxMarks", e.target.value)}
                 placeholder="100"
                 aria-label="Maximum marks"

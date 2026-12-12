@@ -34,6 +34,7 @@ import Dock from "../components/Dock";
 import { supabase } from "../createClient";
 import { useBranchFilter } from "../context/BranchFilterContext";
 import { toTitleCase } from "../utils/formatting";
+import { getPaymentMode } from "../utils/paymentMode";
 
 /* -------------------------------------------------------------------------- */
 /*  CONFIG — adjust these if your expense RPC / column names differ            */
@@ -48,6 +49,17 @@ const EXPENSE_ID_PARAM = "expense_id";
 
 // Pick the address from a transaction row (adjust to your real column name)
 const getTxAddress = (t) => t.address ?? t.student_address ?? t.payee_address ?? "";
+
+// Pick the label from a transaction row (adjust to your real column name)
+const getTxLabel = (t) => t.label ?? t.labels ?? "";
+
+// "mixed" = label mentions both, "unknown" = no payment word found
+const PAYMENT_MODES = [
+  { key: "online", name: "Online", color: "#0ea5e9" },
+  { key: "offline", name: "Offline (cash)", color: "#f59e0b" },
+  { key: "mixed", name: "Cash + online", color: "#a855f7" },
+  { key: "unknown", name: "Not specified", color: "#94a3b8" },
+];
 
 // Normalise a raw expense row into { amount, date, category }
 function normalizeExpense(row) {
@@ -348,7 +360,7 @@ function ListCard({
       }
     >
       {filters && filters.length > 1 && (
-        <div className="mb-3 flex max-h-24 flex-wrap gap-1.5 overflow-y-auto print:hidden" role="group" aria-label="Filter by category">
+        <div className="mb-3 flex max-h-24 flex-wrap gap-1.5 overflow-y-auto print:hidden" role="group" aria-label={`Filter ${itemLabel}s`}>
           {filters.map((f) => {
             const active = f.key === activeFilter;
             return (
@@ -451,7 +463,17 @@ function ListCard({
                     <span className="w-4 shrink-0 print:hidden" />
                   )}
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-secondary">{r.primary}</p>
+                    <div className="flex items-center gap-2">
+                      <p className="truncate text-sm font-medium text-secondary">{r.primary}</p>
+                      {(r.mode === "online" || r.mode === "offline") && (
+                        <span
+                          title={r.rawLabel}
+                          className="shrink-0 rounded-full bg-purple-100 px-2 py-0.5 text-[11px] font-medium leading-tight text-purple-700"
+                        >
+                          {r.mode === "online" ? "Online" : "Offline"}
+                        </span>
+                      )}
+                    </div>
                     <p className="truncate text-xs text-muted">{r.secondary}</p>
                   </div>
                   <span className={`shrink-0 text-sm font-medium ${r.tone}`}>{r.amount}</span>
@@ -511,6 +533,7 @@ export default function Revenue() {
   const [expenseWarning, setExpenseWarning] = useState("");
   const [period, setPeriod] = useState("month");
   const [expenseCategory, setExpenseCategory] = useState("all");
+  const [txMode, setTxMode] = useState("all");
   const [reloadTick, setReloadTick] = useState(0);
   const [printing, setPrinting] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
@@ -773,6 +796,19 @@ export default function Revenue() {
       .sort((a, b) => b.value - a.value)
       .slice(0, 5);
 
+    // Online vs offline, decided from the label
+    const modeTotals = Object.fromEntries(PAYMENT_MODES.map((m) => [m.key, { value: 0, count: 0 }]));
+    const unmatched = new Set();
+    curTx.forEach((t) => {
+      const label = getTxLabel(t);
+      const mode = getPaymentMode(label);
+      modeTotals[mode].value += t._amount;
+      modeTotals[mode].count += 1;
+      if (mode === "unknown" && String(label).trim()) unmatched.add(String(label).trim());
+    });
+    const paymentModes = PAYMENT_MODES.map((m) => ({ ...m, ...modeTotals[m.key] })).filter((m) => m.count > 0);
+    const unmatchedLabels = [...unmatched];
+
     const recent = [...curTx].sort((a, b) => b._date - a._date).slice(0, 6);
 
     return {
@@ -793,6 +829,8 @@ export default function Revenue() {
       series,
       categories,
       payees,
+      paymentModes,
+      unmatchedLabels,
       recent,
       txList: [...curTx].sort((a, b) => b._date - a._date),
       exList: [...curEx].sort((a, b) => b.date - a.date),
@@ -819,6 +857,8 @@ export default function Revenue() {
       .filter(Boolean)
       .join(" · "),
     value: t._amount,
+    mode: getPaymentMode(getTxLabel(t)),
+    rawLabel: String(getTxLabel(t)),
     deleteId: t.transaction_id ?? null,
     amount: `+${fmtINR(t._amount)}`,
     tone: "text-emerald-600",
@@ -854,6 +894,15 @@ export default function Revenue() {
   const visibleExRows = activeCategory === "all" ? exRows : exRows.filter((r) => r.category === activeCategory);
   const visibleExTotal = visibleExRows.reduce((sum, r) => sum + r.value, 0);
 
+  // Online / offline filter: same rule as the pie chart, so the totals match
+  const modeFilters = [
+    { key: "all", label: "All", count: txRows.length },
+    { key: "online", label: "Online", count: txRows.filter((r) => r.mode === "online").length },
+    { key: "offline", label: "Offline", count: txRows.filter((r) => r.mode === "offline").length },
+  ];
+  const visibleTxRows = txMode === "all" ? txRows : txRows.filter((r) => r.mode === txMode);
+  const visibleTxTotal = visibleTxRows.reduce((sum, r) => sum + r.value, 0);
+
   const summaryRows = model.series.filter((b) => b.revenue != null);
 
   function exportCSV(kind) {
@@ -864,7 +913,7 @@ export default function Revenue() {
     if (kind === "transactions") {
       downloadCSV(
         `transactions_${stem}.csv`,
-        ["Receipt No", "Date", "Student Name", "Roll Number", "Payee", "Address", "Branch", "Amount Paid"],
+        ["Receipt No", "Date", "Student Name", "Roll Number", "Payee", "Address", "Branch", "Label", "Payment Mode", "Amount Paid"],
         model.txList.map((t) => [
           t.receipt_no,
           dayKey(t._date),
@@ -873,6 +922,8 @@ export default function Revenue() {
           t.payee,
           getTxAddress(t),
           t.branch ? toTitleCase(t.branch) : "",
+          String(getTxLabel(t)),
+          PAYMENT_MODES.find((m) => m.key === getPaymentMode(getTxLabel(t))).name,
           t._amount,
         ])
       );
@@ -1260,6 +1311,73 @@ export default function Revenue() {
                 </Card>
               </div>
 
+              {/* Online vs offline revenue */}
+              <Card title="Online vs offline" subtitle="How fees were paid, based on the transaction label">
+                {model.revenue > 0 ? (
+                  <>
+                    <div className="grid grid-cols-1 items-center gap-6 md:grid-cols-2 print:grid-cols-2">
+                      <div className="relative h-64">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <PieChart>
+                            <Pie
+                              data={model.paymentModes}
+                              dataKey="value"
+                              nameKey="name"
+                              innerRadius={70}
+                              outerRadius={105}
+                              paddingAngle={2}
+                              stroke="none"
+                            >
+                              {model.paymentModes.map((m) => (
+                                <Cell key={m.key} fill={m.color} />
+                              ))}
+                            </Pie>
+                            <Tooltip content={<ChartTooltip />} />
+                          </PieChart>
+                        </ResponsiveContainer>
+                        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                          <span className="text-xs text-muted">Revenue</span>
+                          <span className="font-display text-base text-secondary">{fmtCompact(model.revenue)}</span>
+                        </div>
+                      </div>
+
+                      <ul className="divide-y divide-border">
+                        {model.paymentModes.map((m) => (
+                          <li key={m.key} className="flex items-center justify-between gap-3 py-3">
+                            <span className="flex min-w-0 items-center gap-2.5">
+                              <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: m.color }} />
+                              <span className="min-w-0">
+                                <span className="block text-sm font-medium text-secondary">{m.name}</span>
+                                <span className="block text-xs text-muted">
+                                  {m.count} transaction{m.count === 1 ? "" : "s"}
+                                </span>
+                              </span>
+                            </span>
+                            <span className="shrink-0 text-right">
+                              <span className="block text-sm font-medium text-text">{fmtINR(m.value)}</span>
+                              <span className="block text-xs text-muted">
+                                {((m.value / model.revenue) * 100).toFixed(1)}%
+                              </span>
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    {model.unmatchedLabels.length > 0 && (
+                      <p className="mt-4 break-words rounded-lg bg-backgroundAlt px-3 py-2 text-xs text-muted print:hidden">
+                        Labels with no cash/online word: {model.unmatchedLabels.slice(0, 8).join(", ")}
+                        {model.unmatchedLabels.length > 8 && ` and ${model.unmatchedLabels.length - 8} more`}
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <div className="h-40">
+                    <EmptyChart message="No payments in this period." />
+                  </div>
+                )}
+              </Card>
+
               {/* Top payees + recent transactions */}
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 print:grid-cols-2">
                 <Card title="Top payees" subtitle="Who contributed the most revenue">
@@ -1325,12 +1443,19 @@ export default function Revenue() {
               {/* Full lists for the selected period */}
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                 <ListCard
-                  key={`tx-${listKey}`}
+                  key={`tx-${listKey}-${txMode}`}
                   title="Transactions"
-                  subtitle={`${txRows.length} receipt${txRows.length === 1 ? "" : "s"} in this period`}
-                  total={fmtINR(model.revenue)}
+                  subtitle={
+                    txMode === "all"
+                      ? `${txRows.length} receipt${txRows.length === 1 ? "" : "s"} in this period`
+                      : `${visibleTxRows.length} ${txMode} · ${txRows.length} total`
+                  }
+                  total={fmtINR(visibleTxTotal)}
                   totalClass="text-emerald-600"
-                  rows={txRows}
+                  rows={visibleTxRows}
+                  filters={modeFilters}
+                  activeFilter={txMode}
+                  onFilterChange={setTxMode}
                   emptyMessage="No transactions in this period."
                   expanded={printing}
                   itemLabel="transaction"
